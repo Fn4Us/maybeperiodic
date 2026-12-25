@@ -1,0 +1,137 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Laves polyform lab</title>
+<meta name="claude:search" content="Build polyforms on any of the 11 Laves tilings and test them for periodic tilings and Heesch number. Includes a search over n-cell shapes for aperiodic monotile candidates.">
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@400;700&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#edf2f4;--ink:#16324a;--card:#fff;--on:#f5b700;--line:#7d93a5}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#0f1e2c;--ink:#e6eef4;--card:#172b3d;--line:#63809a;color-scheme:dark}}
+:root[data-theme=dark]{--bg:#0f1e2c;--ink:#e6eef4;--card:#172b3d;--line:#63809a;color-scheme:dark}
+:root{box-sizing:border-box;padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0)}*{box-sizing:inherit}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 'Bricolage Grotesque',system-ui,sans-serif}
+main{max-width:620px;margin:auto;padding:14px}h1{margin:0 0 10px;font-size:1.8rem}h2{font-size:1.15rem}
+select,button{font:inherit;color:var(--ink);background:var(--card);border:1.5px solid var(--line);border-radius:8px;padding:9px 12px}
+.row{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0;align-items:center}#tiling{width:100%}
+svg{width:100%;aspect-ratio:1;background:var(--card);border-radius:12px;touch-action:manipulation}
+polygon{fill:transparent;stroke:var(--line);stroke-width:1;vector-effect:non-scaling-stroke;cursor:pointer}polygon.on{fill:var(--on)}
+.go{background:var(--ink);color:var(--bg)}#out,#found{margin:10px 0}#out strong{display:block;font-size:1.25rem}
+#found button{margin:0 6px 6px 0}small{display:block}
+</style></head><body><main>
+<h1>Laves polyform lab</h1>
+<select id="tiling" aria-label="Tiling"></select>
+<div class="row">Tap cells to build a shape. <span id="count"></span></div>
+<svg id="board" aria-label="Tiling board"></svg>
+<div class="row"><button id="zo">Zoom out</button><button id="zi">Zoom in</button><button id="clear">Clear</button></div>
+<div class="row"><label>Coronas <select id="depth"><option>1<option>2<option selected>3<option>4</select></label>
+<label>Tiles per period <select id="per"><option>6<option selected>12<option>18<option>24</select></label></div>
+<button class="go" id="run">Test this shape</button>
+<div id="out" aria-live="polite"></div>
+<h2>Search for candidates</h2>
+<div class="row"><label>Cells <select id="n"></select></label><button class="go" id="find">Search</button><button id="stop">Stop</button></div>
+<div id="status" aria-live="polite"></div><div id="found"></div>
+<small>Only placements aligned to the chosen tiling are tested. A candidate is a shape these limits could not settle, not a proof of aperiodicity.</small>
+</main><script>
+const $=id=>document.getElementById(id),h=Math.sqrt(3)/2,add=(...p)=>p.reduce((a,b)=>[a[0]+b[0],a[1]+b[1]]),mul=(p,s)=>[p[0]*s,p[1]*s],mid=p=>mul(add(...p),1/p.length);
+const six=[0,1,2,3,4,5],V=k=>[Math.cos(k*Math.PI/3),Math.sin(k*Math.PI/3)],M=k=>mid([V(k),V(k+1)]),O=[0,0],HU=[1.5,h],HV=[0,2*h];
+const tri=[[O,[1,0],[.5,h]],[[1,0],[1.5,h],[.5,h]]];
+const E=(a,b)=>[a+b/2,b*h],a=2-2/Math.sqrt(3),r=1/Math.sqrt(3);
+const T={
+"Square (4.4.4.4)":[[1,0],[0,1],[[O,[1,0],[1,1],[0,1]]]],
+"Triangular (6.6.6 dual: 3^6)":[[1,0],[.5,h],tri],
+"Hexagonal (6^3)":[HU,HV,[six.map(V)]],
+"Rhombille (V3.6.3.6)":[HU,HV,[0,2,4].map(k=>[O,V(k),V(k+1),V(k+2)])],
+"Deltoidal trihexagonal (V3.4.6.4)":[HU,HV,six.map(k=>[O,M(k+5),V(k),M(k)])],
+"Kisrhombille (V4.6.12)":[HU,HV,six.flatMap(k=>[[O,V(k),M(k)],[O,M(k),V(k+1)]])],
+"Triakis triangular (V3.12.12)":[[1,0],[.5,h],tri.flatMap(p=>[0,1,2].map(k=>[p[k],p[(k+1)%3],mid(p)]))],
+"Tetrakis square (V4.8.8)":[[1,0],[0,1],[[0,0,1,0],[1,0,1,1],[1,1,0,1],[0,1,0,0]].map(e=>[[e[0],e[1]],[e[2],e[3]],[.5,.5]])],
+"Floret pentagonal (V3^4.6)":[E(2,1),E(-1,3),six.map(k=>[O,...[1,2,3,4].map(j=>add(V(k),mul(add(V(k+3+j),V(k+4+j)),1/3)))])],
+"Cairo pentagonal (V3.3.4.3.4)":[[4,4],[4,-4],[[[0,0],[a,2],[0,4],[-2,4-a],[-2,a]],[[4,0],[6,a],[6,4-a],[4,4],[4-a,2]],[[0,4],[a,2],[4-a,2],[4,4],[2,4+a]],[[0,0],[2,-a],[4,0],[4-a,2],[a,2]]]],
+"Prismatic pentagonal (V3^3.4^2)":[[2,0],[1,4+r],[[O,[2,0],[2,2],[1,2+r],[0,2]],[[1,2+r],[2,2],[3,2+r],[3,4+r],[1,4+r]]]]};
+let U,W,P,C,G,N,sel=new Set,zoom=1,run=0;
+const key=c=>c.join(),par=s=>s.split(",").map(Number),near=(p,q)=>Math.hypot(p[0]-q[0],p[1]-q[1])<1e-5;
+const poly=([t,i,j])=>P[t].map(p=>add(p,mul(U,i),mul(W,j)));
+function coords(p){const d=U[0]*W[1]-U[1]*W[0];return[(p[0]*W[1]-p[1]*W[0])/d,(U[0]*p[1]-U[1]*p[0])/d]}
+function locate(p){for(let t=0;t<P.length;t++){const[i,j]=coords(add(p,mul(C[t],-1)));if(Math.abs(i-Math.round(i))+Math.abs(j-Math.round(j))<1e-4)return[t,Math.round(i),Math.round(j)]}}
+const img=(g,[t,i,j])=>{const q=g.to[t],m=g.m;return[q[0],q[1]+m[0]*i+m[1]*j,q[2]+m[2]*i+m[3]*j]};
+function setup(){
+ [U,W,P]=T[$("tiling").value];C=P.map(mid);G=[];sel.clear();run++;
+ const A=P[0],n=A.length;
+ P.forEach((B,t)=>{if(B.length!=n)return;for(let k=0;k<n;k++)for(const s of[1,-1]){
+  const Q=A.map((_,v)=>B[(k+s*v+n*n)%n]);
+  const x=add(A[1],mul(A[0],-1)),y=add(Q[1],mul(Q[0],-1)),l=x[0]**2+x[1]**2;
+  if(Math.abs(Math.hypot(...y)**2-l)>1e-5)continue;
+  const f=x[0],e=x[1];let c,d;
+  if(s==k*0+1){c=(f*y[0]+e*y[1])/l;d=(f*y[1]-e*y[0])/l}else{c=(f*y[0]-e*y[1])/l;d=(f*y[1]+e*y[0])/l}
+  for(const flip of[1,-1]){
+   const c2=flip==1?(f*y[0]+e*y[1])/l:(f*y[0]-e*y[1])/l,d2=flip==1?(f*y[1]-e*y[0])/l:(f*y[1]+e*y[0])/l;
+   const L=p=>[c2*p[0]-flip*d2*p[1],d2*p[0]+flip*c2*p[1]],b=add(Q[0],mul(L(A[0]),-1)),F=p=>add(L(p),b);
+   if(!A.every((p,v)=>near(F(p),Q[v])))continue;
+   const to=C.map(p=>locate(F(p)));
+   const u=coords(L(U)),w=coords(L(W));
+   if(to.some(z=>!z)||[...u,...w].some(z=>Math.abs(z-Math.round(z))>1e-4))continue;
+   if(!P.every((p,i)=>p.every(v=>poly(to[i]).some(z=>near(z,F(v))))))continue;
+   const g={to,m:[u[0],w[0],u[1],w[1]].map(Math.round)};
+   if(!G.some(o=>JSON.stringify(o)==JSON.stringify(g)))G.push(g)}}});
+ N=P.map((p,t)=>{const all=[],edge=[];for(let i=-3;i<4;i++)for(let j=-3;j<4;j++)P.forEach((_,s)=>{if(s==t&&!i&&!j)return;const q=poly([s,i,j]),m=p.filter(v=>q.some(z=>near(v,z))).length;if(m)all.push([s,i,j]);if(m>1)edge.push([s,i,j])});return{all,edge}});
+ draw();$("out").textContent=$("status").textContent=$("found").textContent=""}
+const nb=(k,type="all")=>{const[t,i,j]=par(k);return N[t][type].map(c=>key([c[0],c[1]+i,c[2]+j]))};
+function draw(){
+ const q=P[0],area=Math.abs(q.reduce((s,p,i)=>{const n=q[(i+1)%q.length];return s+p[0]*n[1]-n[0]*p[1]},0))/2,R=Math.sqrt(area)*5*zoom;
+ const c=sel.size?mid([...sel].map(k=>mid(poly(par(k))))):C[0],[ci,cj]=coords(c).map(Math.round);
+ let s="";const K=Math.ceil(2.5*R/Math.min(Math.hypot(...U),Math.hypot(...W)))+1;
+ for(let i=ci-K;i<=ci+K;i++)for(let j=cj-K;j<=cj+K;j++)P.forEach((_,t)=>{const p=poly([t,i,j]),m=mid(p);if(Math.abs(m[0]-c[0])<R*1.3&&Math.abs(m[1]-c[1])<R*1.3){const k=key([t,i,j]);s+=`<polygon data-k="${k}" class="${sel.has(k)?"on":""}" points="${p.join(" ")}"/>`}});
+ $("board").setAttribute("viewBox",`${c[0]-R} ${c[1]-R} ${2*R} ${2*R}`);$("board").innerHTML=s;$("count").textContent=sel.size+" cells"}
+function orients(S){const m=new Map;for(const g of G){const c=S.map(x=>img(g,x)).sort((a,b)=>a[1]-b[1]||a[2]-b[2]||a[0]-b[0]),[,x,y]=c[0],z=c.map(v=>[v[0],v[1]-x,v[2]-y]);m.set(z.join(";"),z)}return m}
+function periodic(O,size,max){
+ let best=0,nodes=0;const n=P.length;
+ for(let N=1;N<=max;N++){const idx=size*N/n;if(idx%1)continue;
+  for(let A=1;A<=idx;A++){if(idx%A)continue;const d=idx/A;
+   for(let b=0;b<A;b++){
+    const red=(i,j)=>{const q=Math.floor(j/d);return[(((i-q*b)%A)+A)%A,j-q*d]},id=(t,i,j)=>{const[x,y]=red(i,j);return t+n*(x+A*y)};
+    const by=Array.from({length:n*idx},()=>[]),seen=new Set;
+    for(const o of O)for(let x=0;x<A;x++)for(let y=0;y<d;y++){const p=o.map(c=>id(c[0],c[1]+x,c[2]+y)).sort((a,b)=>a-b),k=p.join();if(seen.has(k)||new Set(p).size<size)continue;seen.add(k);p.forEach(c=>by[c].push(p))}
+    const used=[],sol=[];let found=0;
+    const go=()=>{if(++nodes>150000||found>40||best==1)return;let pick=null;
+     for(let c=0;c<by.length;c++)if(!used[c]){const f=by[c].filter(p=>p.every(z=>!used[z]));if(!pick||f.length<pick.length)pick=f;if(!f.length)return}
+     if(!pick){found++;const k=orbits(sol);if(!best||k<best)best=k;return}
+     for(const p of pick){p.forEach(z=>used[z]=1);sol.push(p);go();sol.pop();p.forEach(z=>used[z]=0)}};
+    const orbits=sol=>{const at=new Map(sol.map((p,i)=>[p.join(),i])),up=sol.map((_,i)=>i),root=i=>up[i]==i?i:up[i]=root(up[i]);
+     for(const g of G){const m=g.m;if([[A,0],[b,d]].some(([i,j])=>red(m[0]*i+m[1]*j,m[2]*i+m[3]*j).some(v=>v)))continue;
+      for(let x=0;x<A;x++)for(let y=0;y<d;y++){const map=[];if(sol.every(p=>{const z=p.map(c=>{const q=img(g,[c%n,Math.floor(c/n)%A,Math.floor(Math.floor(c/n)/A)]);return id(q[0],q[1]+x,q[2]+y)}).sort((a,b)=>a-b),v=at.get(z.join());map.push(v);return v!=null}))map.forEach((v,i)=>up[root(i)]=root(v))}}
+     return new Set(up.map((_,i)=>root(i))).size};
+    go();if(best==1)return 1}}}
+ return best}
+function heesch(S,O,depth){
+ let best=0,nodes=0,cut=false;
+ const ring=s=>{const r=new Set;s.forEach(k=>nb(k).forEach(x=>s.has(x)||r.add(x)));return r};
+ const connected=r=>{const q=[r.values().next().value],v=new Set(q);while(q.length)for(const x of nb(q.pop(),"edge"))if(r.has(x)&&!v.has(x)){v.add(x);q.push(x)}return v.size==r.size};
+ const cover=(k,occ)=>{const[t,i,j]=par(k),out=[];for(const o of O)for(const c of o)if(c[0]==t){const p=o.map(z=>key([z[0],z[1]+i-c[1],z[2]+j-c[2]]));if(p.every(z=>!occ.has(z)))out.push(p)}return out};
+ const level=(patch,l)=>{const need=[...ring(patch)],occ=new Set(patch);
+  const fill=()=>{if(++nodes>6000){cut=true;return true}let pick=null;
+   for(const k of need)if(!occ.has(k)){const f=cover(k,occ);if(!f.length)return false;if(!pick||f.length<pick.length)pick=f;if(f.length==1)break}
+   if(!pick){if(!connected(ring(occ)))return false;best=Math.max(best,l+1);return l+1>=depth||level(new Set(occ),l+1)}
+   for(const p of pick){p.forEach(z=>occ.add(z));const done=fill();p.forEach(z=>occ.delete(z));if(done)return true}return false};
+  return fill()};
+ level(new Set(S.map(key)),0);return{h:best,cut}}
+function analyze(S){
+ const O=[...orients(S).values()],max=+$("per").value,depth=+$("depth").value,k=periodic(O,S.length,max);
+ if(k)return{title:k==1?"Isohedral number 1":`Isohedral number at most ${k}`,text:"It tiles periodically, so it is not aperiodic."};
+ const r=heesch(S,O,depth);
+ if(!r.cut&&r.h<depth)return{title:`Heesch number ${r.h}`,text:"It cannot tile the plane with aligned copies."};
+ return{cand:1,title:"Unresolved candidate",text:`No periodic tiling found up to ${max} tiles per period. Coronas built: ${r.h}${r.cut?" (search limit reached)":""}.`}}
+const connectedShape=()=>{const q=[...sel].slice(0,1),v=new Set(q);while(q.length)for(const x of nb(q.pop(),"edge"))if(sel.has(x)&&!v.has(x)){v.add(x);q.push(x)}return v.size==sel.size};
+$("board").onclick=e=>{const k=e.target.dataset.k;if(!k)return;sel.has(k)?sel.delete(k):sel.add(k);e.target.classList.toggle("on");$("count").textContent=sel.size+" cells";$("out").textContent=""};
+$("run").onclick=()=>{const o=$("out");if(!sel.size||!connectedShape()){o.textContent="Select cells that connect edge to edge.";return}o.textContent="Testing…";setTimeout(()=>{const r=analyze([...sel].map(par));o.innerHTML=`<strong>${r.title}</strong>${r.text}`},30)};
+$("find").onclick=()=>{const me=++run,n=+$("n").value;$("found").textContent="";$("status").textContent="Listing shapes…";
+ setTimeout(()=>{let shapes=new Map([["",[[0,0,0]]]]);P.forEach((_,t)=>{const z=[...orients([[t,0,0]]).keys()].sort()[0];shapes.set(z,[[t,0,0]])});shapes.delete("");let capped=false;
+  for(let s=1;s<n;s++){const next=new Map;for(const S of shapes.values()){const have=new Set(S.map(key));for(const k of have)for(const x of nb(k,"edge"))if(!have.has(x)){if(next.size>=1500){capped=true;break}const z=[...S,par(x)];next.set([...orients(z).keys()].sort()[0],z)}}shapes=next}
+  const list=[...shapes.values()];let i=0,c=0;
+  const step=()=>{if(me!=run)return;if(i<list.length){const S=list[i++];if(analyze(S).cand){c++;const b=document.createElement("button");b.textContent="Candidate "+c;b.onclick=()=>{sel=new Set(S.map(key));draw();$("out").textContent="";$("board").scrollIntoView()};$("found").append(b)}}
+   $("status").textContent=`Tested ${i} of ${list.length}${capped?" (list capped)":""}. Candidates: ${c}.`;if(i<list.length)setTimeout(step)};step()},30)};
+$("stop").onclick=()=>run++;
+$("clear").onclick=()=>{sel.clear();draw();$("out").textContent=""};
+$("zi").onclick=()=>{zoom/=1.3;draw()};$("zo").onclick=()=>{zoom*=1.3;draw()};
+for(const k in T)$("tiling").add(new Option(k.startsWith("Tri")&&k.includes("dual")?"Triangular (3^6)":k,k));
+for(let i=1;i<=12;i++)$("n").add(new Option(i,i,false,i==4));
+$("tiling").onchange=setup;setup();
+</script></body></html>
