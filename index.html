@@ -134,4 +134,64 @@ $("zi").onclick=()=>{zoom/=1.3;draw()};$("zo").onclick=()=>{zoom*=1.3;draw()};
 for(const k in T)$("tiling").add(new Option(k.startsWith("Tri")&&k.includes("dual")?"Triangular (3^6)":k,k));
 for(let i=1;i<=12;i++)$("n").add(new Option(i,i,false,i==4));
 $("tiling").onchange=setup;setup();
-</script></body></html>
+</script>
+<script>
+// Tiling viewer add-on
+let win=null;
+periodic=function(O,size,max){
+ let best=0,nodes=0;const n=P.length;win=null;
+ for(let N=1;N<=max;N++){const idx=size*N/n;if(idx%1)continue;
+  for(let A=1;A<=idx;A++){if(idx%A)continue;const d=idx/A;
+   for(let b=0;b<A;b++){
+    const red=(i,j)=>{const q=Math.floor(j/d);return[(((i-q*b)%A)+A)%A,j-q*d]},
+     id=(t,i,j)=>{const[x,y]=red(i,j);return t+n*(x+A*y)};
+    const by=Array.from({length:n*idx},()=>[]),real=new Map;
+    for(const o of O)for(let x=0;x<A;x++)for(let y=0;y<d;y++){
+     const cells=o.map(c=>[c[0],c[1]+x,c[2]+y]),p=cells.map(c=>id(...c)).sort((a,b)=>a-b),k=p.join();
+     if(real.has(k)||new Set(p).size<size)continue;
+     real.set(k,cells);p.forEach(c=>by[c].push(p))}
+    const used=[],sol=[];let found=0;
+    const classes=()=>{
+     const at=new Map(sol.map((p,i)=>[p.join(),i])),up=sol.map((_,i)=>i),root=i=>up[i]==i?i:up[i]=root(up[i]);
+     for(const g of G){const m=g.m;
+      if([[A,0],[b,d]].some(([i,j])=>red(m[0]*i+m[1]*j,m[2]*i+m[3]*j).some(v=>v)))continue;
+      for(let x=0;x<A;x++)for(let y=0;y<d;y++){const map=[];
+       if(sol.every(p=>{const z=p.map(c=>{const t=Math.floor(c/n),q=img(g,[c%n,t%A,Math.floor(t/A)]);return id(q[0],q[1]+x,q[2]+y)}).sort((a,b)=>a-b),v=at.get(z.join());map.push(v);return v!=null}))
+        map.forEach((v,i)=>up[root(i)]=root(v))}}
+     return up.map((_,i)=>root(i))};
+    const go=()=>{if(++nodes>150000||found>40||best==1)return;let pick=null;
+     for(let c=0;c<by.length;c++)if(!used[c]){const f=by[c].filter(p=>p.every(z=>!used[z]));if(!pick||f.length<pick.length)pick=f;if(!f.length)return}
+     if(!pick){found++;const r=classes(),k=new Set(r).size;
+      if(!best||k<best){best=k;win={tiles:sol.map(p=>real.get(p.join())),r,A,b,d}}return}
+     for(const p of pick){p.forEach(z=>used[z]=1);sol.push(p);go();sol.pop();p.forEach(z=>used[z]=0)}};
+    go();if(best==1)return 1}}}
+ return best};
+
+function showTiling(){
+ const{tiles,r,A,b,d}=win,L1=mul(U,A),L2=add(mul(U,b),mul(W,d)),det=L1[0]*L2[1]-L1[1]*L2[0];
+ const q=P[0],area=Math.abs(q.reduce((s,p,i)=>{const v=q[(i+1)%q.length];return s+p[0]*v[1]-v[0]*p[1]},0))/2;
+ const R=Math.sqrt(area*tiles[0].length)*3.5,ids=[...new Set(r)];
+ const colors=["#f5b700","#e4572e","#17a398","#7768ae","#4f86c6","#8ac926"];
+ let out="";
+ tiles.forEach((tile,t)=>{
+  const z=mid(tile.map(c=>mid(poly(c))));
+  const co=[[-R,-R],[-R,R],[R,-R],[R,R]].map(([x,y])=>{x-=z[0];y-=z[1];return[(x*L2[1]-y*L2[0])/det,(L1[0]*y-L1[1]*x)/det]});
+  const K=Math.ceil(Math.max(...co.flat().map(Math.abs)))+1;
+  for(let m=-K;m<=K;m++)for(let s=-K;s<=K;s++){
+   const off=add(mul(L1,m),mul(L2,s)),c=add(z,off);
+   if(Math.abs(c[0])>R*1.5||Math.abs(c[1])>R*1.5)continue;
+   const edges=new Map,fill=colors[ids.indexOf(r[t])%6];
+   for(const cell of tile){
+    const p=poly(cell).map(v=>add(v,off));
+    out+=`<polygon points="${p.join(" ")}" style="fill:${fill};fill-opacity:${1-(t%3)*.3};stroke:none;cursor:auto"/>`;
+    p.forEach((a,k)=>{const e=p[(k+1)%p.length],key=[a,e].map(v=>v.map(x=>Math.round(x*1000))+"").sort().join("|");
+     edges.has(key)?edges.delete(key):edges.set(key,`M${a}L${e}`)})}
+   out+=`<path d="${[...edges.values()].join("")}" fill="none" stroke="var(--ink)" stroke-width="2" stroke-linecap="round" vector-effect="non-scaling-stroke"/>`}});
+ $("out").insertAdjacentHTML("beforeend",`<svg viewBox="${-R} ${-R} ${2*R} ${2*R}" aria-label="Periodic tiling">${out}</svg><small>Thick lines are tile edges. Colors mark transitivity classes; shading only helps separate neighbors.</small>`)}
+
+$("run").onclick=()=>{const o=$("out");
+ if(!sel.size||!connectedShape()){o.textContent="Select cells that connect edge to edge.";return}
+ o.textContent="Testing…";
+ setTimeout(()=>{const res=analyze([...sel].map(par));o.innerHTML=`<strong>${res.title}</strong>${res.text}`;if(win)showTiling()},30)};
+</script>
+</body></html>
