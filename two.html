@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="en"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>L and R hat tiling</title>
+<style>
+html,body{margin:0;height:100%;background:#e9f1f4;color:#102a35;font:15px system-ui,sans-serif}
+body{display:flex;flex-direction:column}
+canvas{flex:1;min-height:0;width:100%;touch-action:none}
+nav{background:#fff;padding:8px 8px calc(8px + env(safe-area-inset-bottom))}
+div{display:flex;gap:6px;align-items:center;margin-top:6px}
+button{flex:1;min-height:40px;border:2px solid #102a35;border-radius:8px;background:#fff;color:inherit;font:inherit}
+button.on{background:var(--c,#102a35);color:#fff}
+p{margin:0;min-height:2.6em;font-size:13px}
+</style>
+<canvas></canvas>
+<nav><p id="info"></p><div id="lv">Level</div><div id="ty"></div><div id="op"></div></nav>
+<script>
+// Hat substitution adapted from Craig S. Kaplan's hatviz (BSD-3-Clause)
+const h=Math.sqrt(3)/2,PI=Math.PI;
+const pt=(x,y)=>({x,y}),hp=(x,y)=>pt(x+y/2,h*y),add=(p,q)=>pt(p.x+q.x,p.y+q.y),sub=(p,q)=>pt(p.x-q.x,p.y-q.y);
+const mul=(A,B)=>[A[0]*B[0]+A[1]*B[3],A[0]*B[1]+A[1]*B[4],A[0]*B[2]+A[1]*B[5]+A[2],A[3]*B[0]+A[4]*B[3],A[3]*B[1]+A[4]*B[4],A[3]*B[2]+A[4]*B[5]+A[5]];
+const inv=T=>{const d=T[0]*T[4]-T[1]*T[3];return[T[4]/d,-T[1]/d,(T[1]*T[5]-T[2]*T[4])/d,-T[3]/d,T[0]/d,(T[2]*T[3]-T[0]*T[5])/d]};
+const tp=(M,p)=>pt(M[0]*p.x+M[1]*p.y+M[2],M[3]*p.x+M[4]*p.y+M[5]);
+const seg=(p,q)=>[q.x-p.x,p.y-q.y,p.x,q.y-p.y,q.x-p.x,p.y];
+const match=(a,b,c,d)=>mul(seg(c,d),inv(seg(a,b)));
+const rotAt=(p,a)=>{const c=Math.cos(a),s=Math.sin(a);return mul([1,0,p.x,0,1,p.y],mul([c,-s,0,s,c,0],[1,0,-p.x,0,1,-p.y]))};
+const hat=[[0,0],[-1,-1],[0,-2],[2,-2],[2,-1],[4,-2],[5,-1],[4,0],[3,0],[2,2],[0,3],[0,2],[-1,2]].map(a=>hp(...a));
+const HAT={hat:1};
+const meta=(type,shape,kids)=>({type,shape,kids});
+const child=(m,i)=>m.kids[i];
+const ev=(m,i,j)=>tp(m.kids[i][0],m.kids[i][1].shape[j]);
+function init(){
+ const q=(a)=>a.map(([x,y])=>pt(x,y*h*2));
+ const H=q([[0,0],[4,0],[4.5,.5],[2.5,2.5],[1.5,2.5],[-.5,.5]]);
+ const P2=[[.5,0,1.5,0,.5,h],mul([1,0,0,0,1,2*h],mul([.5,h,0,-h,.5,0],[.5,0,0,0,.5,0]))];
+ return{
+  H:meta('H',H,[[match(hat[5],hat[7],H[5],H[0]),HAT],[match(hat[9],hat[11],H[1],H[2]),HAT],[match(hat[5],hat[7],H[3],H[4]),HAT],
+   [mul([1,0,2.5,0,1,h],mul([-.5,-h,0,h,-.5,0],[.5,0,0,0,-.5,0])),HAT]]),
+  T:meta('T',q([[0,0],[3,0],[1.5,1.5]]),[[[.5,0,.5,0,.5,h],HAT]]),
+  P:meta('P',q([[0,0],[4,0],[3,1],[-1,1]]),P2.map(t=>[t,HAT])),
+  F:meta('F',q([[0,0],[3,0],[3.5,.5],[3,1],[-1,1]]),P2.map(t=>[t,HAT]))};
+}
+function grow(S){
+ const rules=['H','0 0 P 2','1 0 H 2','2 0 P 2','3 0 H 2','4 4 P 2','0 4 F 3','2 4 F 3','4 1 3 2 F 0','8 3 H 0','9 2 P 0','10 2 H 0','11 4 P 2','12 0 H 2','13 0 F 3','14 2 F 1','15 3 H 4','8 2 F 1','17 3 H 0','18 2 P 0','19 2 H 2','20 4 F 3','20 0 P 2','22 0 H 2','23 4 F 3','23 0 F 3','16 0 P 2','9 4 0 2 T 2','4 0 F 3'];
+ const m=meta('',[],[[[1,0,0,0,1,0],S.H]]);
+ for(const line of rules.slice(1)){
+  const r=line.split(' ');let P,Q,n,j;
+  const at=(i,k)=>ev(m,+i,(+k)%child(m,+i)[1].shape.length);
+  if(r.length==4){P=at(r[0],+r[1]+1);Q=at(r[0],r[1]);n=S[r[2]];j=+r[3]}
+  else{P=at(r[2],r[3]);Q=at(r[0],r[1]);n=S[r[4]];j=+r[5]}
+  m.kids.push([match(n.shape[j],n.shape[(j+1)%n.shape.length],P,Q),n]);
+ }
+ const b1=ev(m,8,2),b2=ev(m,21,2),rb=tp(rotAt(b1,-2*PI/3),b2),p72=ev(m,7,2),p252=ev(m,25,2),q=ev(m,6,2);
+ const d=(p72.y-q.y)*(rb.x-b1.x)-(p72.x-q.x)*(rb.y-b1.y);
+ const u=((p72.x-q.x)*(b1.y-q.y)-(p72.y-q.y)*(b1.x-q.x))/d;
+ const c=pt(b1.x+u*(rb.x-b1.x),b1.y+u*(rb.y-b1.y));
+ const turn=v=>tp(rotAt(pt(0,0),-PI/3),v);
+ let w=turn(sub(q,c));const H=[c,b1,add(b1,w),ev(m,14,2)];w=turn(w);H.push(sub(H[3],w),q);
+ const B=add(H[1],sub(H[4],H[5]));
+ const pick=(t,s,ids)=>meta(t,s,ids.map(i=>m.kids[i]));
+ return{
+  H:pick('H',H,[0,9,16,27,26,6,1,8,10,15]),
+  T:pick('T',[B,tp(rotAt(B,-PI/3),H[2]),H[2]],[11]),
+  P:pick('P',[p72,add(p72,sub(b1,c)),b1,c],[7,2,3,4,28]),
+  F:pick('F',[b2,ev(m,24,2),ev(m,25,0),p252,add(p252,sub(c,b1))],[21,20,22,23,24,25])};
+}
+const TOP=4; // 5 gives a 7x bigger patch, but slow on phones
+let S=init();for(let i=1;i<TOP;i++)S=grow(S);
+// Collect hats with the supertile they belong to at every level
+const hats=[],types=[];
+(function walk(m,T,lev,up){
+ const id=types.length;types.push(m.type);const a=up.slice();a[lev]=id;
+ for(const[t,c]of m.kids){const M=mul(T,t);if(c===HAT)hats.push({M,a});else walk(c,M,lev-1,a)}
+})(S.H,[2,0,0,0,2,0],TOP,[]); // hatviz places hats at half size
+// Kite <-> floret pentagon: the same 8 cells make a hat or an L/R tile
+const P=(a,b)=>pt(a+b/2,h*b),R3=2*h;
+const probe=[];
+for(let m=-3;m<4;m++)for(let n=-3;n<4;n++)for(let i=0;i<6;i++){
+ const p=pt(3*m+1.25*Math.cos(i*PI/3),R3*(m+2*n)+1.25*Math.sin(i*PI/3));let c=false;
+ hat.forEach((a,k)=>{const b=hat[(k+12)%13];if((a.y>p.y)!=(b.y>p.y)&&p.x<a.x+(p.y-a.y)*(b.x-a.x)/(b.y-a.y))c=!c});
+ if(c)probe.push(p);
+}
+const O=tp(hats[0].M,hat[0]);
+for(const t of hats){
+ t.L=t.M[0]*t.M[4]-t.M[1]*t.M[3]<0;
+ t.cells=probe.map(k=>{const p=sub(tp(t.M,k),O),fm=Math.round(p.x/3);let best;
+  for(let m=fm-1;m<=fm+1;m++){const n=Math.round((p.y/R3-m)/2),dx=p.x-3*m,dy=p.y-R3*(m+2*n),d=dx*dx+dy*dy;
+   if(!best||d<best[0])best=[d,m,n,(Math.round(Math.atan2(dy,dx)*3/PI)+6)%6]}
+  return best.slice(1)});
+}
+const dirs=[[1,0],[0,1],[-1,1],[-1,0],[0,-1],[1,-1]];
+function pent([m,n,i]){
+ let a=1,b=0;for(let r=0;r<i;r++)[a,b]=[-b,a+b];a+=2*m-n;b+=m+3*n;
+ const k=dirs.findIndex(([x,y])=>((a+x-2*(b+y))%7+7)%7==0);
+ const out=[P(a+dirs[k][0],b+dirs[k][1])];
+ for(let j=k+1;j<k+5;j++){const u=dirs[j%6],v=dirs[(j+1)%6];out.push(P(a+(u[0]+v[0])/3,b+(u[1]+v[1])/3))}
+ return out;
+}
+// Hat view is rotated and scaled so it lines up with the L/R view
+const U=P(2,1),kx=(U.x*3+U.y*R3)/12,ky=(U.y*3-U.x*R3)/12;
+function kite([m,n,i]){
+ const x=3*m,y=R3*(m+2*n),a=i*PI/3;
+ return[[0,0],[R3,-PI/6],[2,0],[R3,PI/6]].map(([r,d])=>{const X=x+r*Math.cos(a+d),Y=y+r*Math.sin(a+d);return pt(kx*X-ky*Y,ky*X+kx*Y)});
+}
+const COL={H:'#1668b8',T:'#d9820f',P:'#2e8b57',F:'#b83a6b'};
+let level=2,sel=new Set(),asHats=false,grid=false,layers,cells=new Map();
+const key=p=>Math.round(p.x*100)+','+Math.round(p.y*100);
+function build(){
+ const edges=new Map(),fills={},thin=new Path2D(),thick=new Path2D(),mesh=new Path2D();cells.clear();
+ hats.forEach(t=>{
+  const ty=types[t.a[level]];
+  const col=sel.size?(sel.has(ty)?COL[ty]:t.L?'#b4c3ca':'#f8fbfc'):(t.L?'#0a7fc2':'#bfe4f2');
+  const path=fills[col]||(fills[col]=new Path2D());
+  for(const c of t.cells){
+   const q=(asHats?kite:pent)(c);cells.set(cells.size,[q,t]);
+   q.forEach((p,i)=>{
+    i?path.lineTo(p.x,p.y):path.moveTo(p.x,p.y);
+    i?mesh.lineTo(p.x,p.y):mesh.moveTo(p.x,p.y);
+    const r=q[(i+1)%q.length],A=key(p),B=key(r),k=A<B?A+B:B+'|'+A;
+    const k2=A<B?A+'|'+B:k,e=edges.get(k2);e?e.push(t):edges.set(k2,[t,p,r]);
+   });
+   path.closePath();mesh.closePath();
+  }
+ });
+ for(const e of edges.values()){
+  const[t,p,r,o]=e;if(o===t)continue;
+  const path=!o||o.a[level]!=t.a[level]?thick:thin;path.moveTo(p.x,p.y);path.lineTo(r.x,r.y);
+ }
+ layers={fills,thin,thick,mesh};
+ const here=new Set(hats.map(t=>t.a[level]));
+ info.textContent=sel.size?[...sel].map(s=>[...here].filter(i=>types[i]==s).length+' level-'+level+' '+s).join(', ')+' supertiles in this patch.':'Dark is L, light is R. Pick H, T, P or F to highlight. Tap a tile to see its hierarchy.';
+ draw();
+}
+const cv=document.querySelector('canvas'),g=cv.getContext('2d');let z=14,ox=0,oy=0,W,H0;
+function draw(){
+ const d=devicePixelRatio;g.setTransform(1,0,0,1,0,0);g.clearRect(0,0,cv.width,cv.height);
+ g.setTransform(d*z,0,0,-d*z,d*(W/2+ox),d*(H0/2+oy));g.lineJoin=g.lineCap='round';
+ for(const c in layers.fills){g.fillStyle=c;g.fill(layers.fills[c])}
+ if(grid){g.strokeStyle='#0003';g.lineWidth=.7/z;g.stroke(layers.mesh)}
+ g.strokeStyle='#102a35';g.lineWidth=Math.min(1.2/z,.12);g.stroke(layers.thin);
+ g.lineWidth=Math.min(3.2/z,.5);g.stroke(layers.thick);
+}
+function size(){W=cv.clientWidth;H0=cv.clientHeight;cv.width=W*devicePixelRatio;cv.height=H0*devicePixelRatio;if(layers)draw()}
+function fit(){
+ let a=1e9,b=-1e9,c=1e9,d=-1e9;for(const[q]of cells.values())for(const p of q){a=Math.min(a,p.x);b=Math.max(b,p.x);c=Math.min(c,p.y);d=Math.max(d,p.y)}
+ z=.95*Math.min(W/(b-a),H0/(d-c));ox=-z*(a+b)/2;oy=z*(c+d)/2;draw();
+}
+const ptr=new Map();let moved=0;
+const zoom=(f,x,y)=>{f=Math.max(.5,Math.min(120,z*f))/z;const cx=x-W/2,cy=y-H0/2;ox=cx+(ox-cx)*f;oy=cy+(oy-cy)*f;z*=f};
+cv.onpointerdown=e=>{if(!ptr.size)moved=0;ptr.set(e.pointerId,[e.offsetX,e.offsetY]);cv.setPointerCapture(e.pointerId)};
+cv.onpointermove=e=>{
+ const o=ptr.get(e.pointerId);if(!o)return;const n=[e.offsetX,e.offsetY],other=[...ptr].find(([i])=>i!=e.pointerId);
+ if(other){const q=other[1],d=v=>Math.hypot(v[0]-q[0],v[1]-q[1]);ox+=(n[0]-o[0])/2;oy+=(n[1]-o[1])/2;zoom(d(n)/(d(o)||1),(n[0]+q[0])/2,(n[1]+q[1])/2)}
+ else{ox+=n[0]-o[0];oy+=n[1]-o[1]}
+ moved+=Math.hypot(n[0]-o[0],n[1]-o[1]);ptr.set(e.pointerId,n);draw();
+};
+cv.onpointercancel=e=>ptr.delete(e.pointerId);
+cv.onpointerup=e=>{
+ ptr.delete(e.pointerId);if(moved>8)return;
+ const x=(e.offsetX-W/2-ox)/z,y=-(e.offsetY-H0/2-oy)/z;
+ for(const[q,t]of cells.values()){
+  let c=false;q.forEach((a,k)=>{const b=q[(k+1)%q.length];if((a.y>y)!=(b.y>y)&&x<a.x+(y-a.y)*(b.x-a.x)/(b.y-a.y))c=!c});
+  if(c){info.textContent=(t.L?'L (mirrored hat)':'R (hat)')+'. Inside: '+[1,2,3].map(n=>'level '+n+' '+types[t.a[n]]).join(', ')+'.';return}
+ }
+};
+cv.onwheel=e=>{e.preventDefault();zoom(Math.exp(-e.deltaY*.002),e.offsetX,e.offsetY);draw()};
+function btn(row,text,fn,c){const b=document.createElement('button');b.textContent=text;if(c)b.style.setProperty('--c',c);b.onclick=()=>{fn(b);mark()};row.append(b);return b}
+const lvb=[1,2,3].map(n=>btn(lv,n,()=>{level=n;build()}));
+for(const s in COL)btn(ty,s,b=>{sel.has(s)?sel.delete(s):sel.add(s);b.classList.toggle('on');build()},COL[s]);
+btn(op,'Show hats',b=>{asHats=!asHats;b.classList.toggle('on');build()});
+btn(op,'Cell grid',b=>{grid=!grid;b.classList.toggle('on');draw()});
+btn(op,'Fit all',fit);
+function mark(){lvb.forEach((b,i)=>b.classList.toggle('on',i+1==level))}
+new ResizeObserver(size).observe(cv);size();mark();build();fit();z*=4;ox*=4;oy*=4;draw();
+</script></html>
